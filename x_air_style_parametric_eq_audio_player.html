@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X AIR PRO EQ - Parametric Equalizer & Audio Player</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลดฟอนต์ Inter และ JetBrains Mono สำหรับตัวเลขความถี่ -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        xair: {
+                            bg: '#0b0e14',
+                            panel: '#131822',
+                            card: '#1a212e',
+                            border: '#283244',
+                            cyan: '#00d2ff',
+                            red: '#ff4d4d',
+                            green: '#00e676',
+                            amber: '#ffab00',
+                            purple: '#d500f9'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* ปรับแต่งแถบเลื่อน (Slider) สไตล์มิกเซอร์ X AIR */
+        input[type="range"].xair-slider {
+            -webkit-appearance: none;
+            appearance: none;
+            background: #1e2636;
+            height: 6px;
+            border-radius: 999px;
+            outline: none;
+        }
+        input[type="range"].xair-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: var(--thumb-color, #00d2ff);
+            cursor: pointer;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 8px rgba(0, 210, 255, 0.5);
+            transition: transform 0.1s;
+        }
+        input[type="range"].xair-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        canvas {
+            touch-action: none; /* ป้องกันหน้าจอเลื่อนขณะลากจุด EQ บนมือถือ */
+        }
+    </style>
+</head>
+<body class="bg-xair-bg text-gray-100 font-sans min-h-screen flex flex-col justify-between select-none">
+
+    <!-- ==================== แถบนำทางด้านบน (HEADER) ==================== -->
+    <header class="bg-xair-panel border-b border-xair-border px-4 py-3 sticky top-0 z-30 shadow-lg">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- โลโก้ X AIR -->
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-400 to-blue-600 flex items-center justify-center font-mono font-bold text-black text-lg shadow-md shadow-cyan-500/20">
+                    X
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg tracking-wide text-white flex items-center gap-2">
+                        X AIR <span class="text-xair-cyan font-mono text-xs px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30">PRO EQ</span>
+                    </h1>
+                    <p class="text-xs text-gray-400 hidden sm:block">4-Band Free-Drag Parametric Equalizer & RTA</p>
+                </div>
+            </div>
+
+            <!-- ปุ่มสลับหน้า Home / EQ Console -->
+            <nav class="flex items-center bg-xair-bg p-1 rounded-xl border border-xair-border">
+                <button id="nav-home" onclick="switchView('home')" class="px-4 py-1.5 rounded-lg text-sm font-semibold bg-xair-cyan text-black transition">
+                    🏠 หน้าโฮม (เลือกเพลง)
+                </button>
+                <button id="nav-eq" onclick="switchView('eq')" class="px-4 py-1.5 rounded-lg text-sm font-medium text-gray-300 hover:text-white transition">
+                    🎚️ คอนโซล EQ
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- กล่องแจ้งเตือน (Toast Notification) -->
+    <div id="toast-box" class="fixed top-16 right-4 z-50 hidden transition-all duration-300">
+        <div id="toast-content" class="bg-xair-card border border-xair-cyan text-white px-4 py-2.5 rounded-xl shadow-xl text-sm font-medium flex items-center gap-2">
+            <span>ℹ️</span>
+            <span id="toast-msg">ข้อความแจ้งเตือน</span>
+        </div>
+    </div>
+
+    <!-- ==================== พื้นที่เนื้อหาหลัก ==================== -->
+    <main class="flex-grow max-w-6xl w-full mx-auto p-4 pb-32">
+
+        <!-- 1. หน้าโฮม (HOME VIEW) -->
+        <section id="view-home" class="space-y-6">
+            <!-- แบนเนอร์อัปโหลดไฟล์เพลงจากเครื่อง -->
+            <div class="bg-gradient-to-r from-xair-panel to-slate-900 border border-xair-border rounded-2xl p-6 sm:p-8 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
+                <div class="space-y-2 text-center md:text-left">
+                    <span class="text-xs font-mono uppercase tracking-wider text-xair-cyan bg-cyan-950/50 px-2.5 py-1 rounded-full border border-cyan-500/30">Local Audio Engine</span>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-white">เลือกไฟล์เพลงจากเครื่องของคุณ</h2>
+                    <p class="text-gray-400 text-sm max-w-xl">รองรับไฟล์เสียง MP3, WAV, OGG, M4A และ FLAC ประมวลผลเสียงผ่าน 4-Band Parametric EQ แบบเรียลไทม์พร้อมกราฟ RTA</p>
+                </div>
+
+                <div class="flex-shrink-0">
+                    <input type="file" id="audio-file-input" accept="audio/*" class="hidden" onchange="handleFileUpload(event)">
+                    <button onclick="document.getElementById('audio-file-input').click()" class="px-6 py-3.5 rounded-xl bg-xair-cyan hover:bg-cyan-300 text-black font-bold text-sm sm:text-base shadow-lg shadow-cyan-500/25 transition transform active:scale-95 flex items-center gap-2.5 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                        <span>เลือกไฟล์เพลงจากเครื่อง</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- รายการเพลงอัปโหลดล่าสุด (จะแสดงเมื่อมีไฟล์ที่อัปโหลด) -->
+            <div id="uploaded-section" class="hidden space-y-3">
+                <h3 class="text-sm font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-xair-green"></span> ไฟล์เพลงของคุณ
+                </h3>
+                <div id="uploaded-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+            </div>
+
+            <!-- รายการแทร็กทดสอบเสียงในตัว (Built-in Reference Tracks) -->
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-xair-cyan"></span> แทร็กทดสอบระบบเสียงในตัว (Built-in Test Tracks)
+                    </h3>
+                    <span class="text-xs text-gray-500">กดเลือกเพื่อเปิดหน้า EQ ทันที</span>
+                </div>
+                <div id="builtin-tracks-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <!-- การ์ดเพลงจะถูกสร้างด้วย JavaScript -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. หน้าคอนโซล EQ (EQ CONSOLE VIEW) -->
+        <section id="view-eq" class="hidden space-y-4">
+            <!-- แถบเครื่องมือด้านบนของ EQ -->
+            <div class="bg-xair-panel border border-xair-border rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btn-eq-power" onclick="toggleEQPower()" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-xair-cyan text-black shadow-md shadow-cyan-500/20 transition">
+                        EQ: ON
+                    </button>
+                    <button id="btn-low-cut" onclick="toggleLowCut()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-gray-300 border border-slate-700 hover:border-amber-500 transition">
+                        LOW CUT 80Hz
+                    </button>
+                    <button onclick="resetEQ()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-gray-300 border border-slate-700 hover:border-white transition">
+                        ↺ FLAT (0dB)
+                    </button>
+                </div>
+
+                <!-- พรีเซ็ตเสียง -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs text-gray-400 mr-1">Presets:</span>
+                    <button onclick="applyPreset('bass')" class="px-2.5 py-1 rounded-lg text-xs bg-xair-card hover:bg-slate-700 border border-xair-border text-red-400 transition">Bass Boost</button>
+                    <button onclick="applyPreset('vocal')" class="px-2.5 py-1 rounded-lg text-xs bg-xair-card hover:bg-slate-700 border border-xair-border text-emerald-400 transition">Vocal Clear</button>
+                    <button onclick="applyPreset('live')" class="px-2.5 py-1 rounded-lg text-xs bg-xair-card hover:bg-slate-700 border border-xair-border text-amber-400 transition">Live Concert</button>
+                    <button onclick="applyPreset('warm')" class="px-2.5 py-1 rounded-lg text-xs bg-xair-card hover:bg-slate-700 border border-xair-border text-purple-400 transition">Warm Studio</button>
+                </div>
+            </div>
+
+            <!-- หน้าจอกราฟ RTA + เส้นโค้ง EQ (ลากจุดได้อิสระ 20Hz - 20kHz) -->
+            <div class="bg-xair-panel border border-xair-border rounded-2xl p-3 sm:p-4 shadow-2xl relative">
+                <div class="flex items-center justify-between mb-2 px-1">
+                    <span class="text-xs font-mono text-gray-400">RTA SPECTRUM & 4-BAND FREE-DRAG GRAPH</span>
+                    <span class="text-[11px] text-xair-cyan hidden sm:inline">💡 ลากจุด 1-4 อิสระ • หมุนลูกกลิ้งเมาส์ปรับ Q • ดับเบิลคลิกรีเซ็ต 0dB</span>
+                </div>
+                <div class="w-full h-64 sm:h-80 bg-[#070a0f] rounded-xl border border-slate-800 overflow-hidden relative">
+                    <canvas id="eq-canvas" class="w-full h-full block cursor-crosshair"></canvas>
+                </div>
+            </div>
+
+            <!-- แผงควบคุมสไลเดอร์ละเอียด 4 ย่านความถี่ (4-Band Controls) -->
+            <div id="bands-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <!-- การ์ด Band 1-4 จะถูกสร้างด้วย JavaScript -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== แถบเครื่องเล่นเพลงด้านล่าง (BOTTOM PLAYER BAR) ==================== -->
+    <footer class="fixed bottom-0 left-0 right-0 bg-xair-panel/95 backdrop-blur-md border-t border-xair-border px-4 py-3 z-40 shadow-2xl">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            
+            <!-- ชื่อเพลงและปุ่มเล่น -->
+            <div class="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-start">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button id="btn-play-pause" onclick="togglePlay()" class="w-11 h-11 rounded-full bg-xair-cyan hover:bg-cyan-300 text-black flex items-center justify-center flex-shrink-0 shadow-lg shadow-cyan-500/30 transition active:scale-95">
+                        <svg id="icon-play" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                        <svg id="icon-pause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+                    </button>
+                    <div class="truncate">
+                        <div id="player-title" class="text-sm font-bold text-white truncate">ยังไม่ได้เลือกเพลง</div>
+                        <div id="player-artist" class="text-xs text-gray-400 truncate">เลือกเพลงจากหน้า Home เพื่อเริ่มต้น</div>
+                    </div>
+                </div>
+
+                <!-- ปุ่มลัดอัปโหลดไฟล์จากแถบล่าง -->
+                <button onclick="document.getElementById('audio-file-input').click()" class="sm:hidden px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-cyan-400">
+                    + ไฟล์เพลง
+                </button>
+            </div>
+
+            <!-- แถบเลื่อนเวลาเพลง (Seek Bar) -->
+            <div class="flex items-center gap-2.5 w-full sm:max-w-md">
+                <span id="time-current" class="text-xs font-mono text-gray-400 w-10 text-right">0:00</span>
+                <input type="range" id="seek-bar" min="0" max="100" value="0" oninput="seekAudio(this.value)" class="xair-slider w-full" style="--thumb-color: #00d2ff;">
+                <span id="time-duration" class="text-xs font-mono text-gray-400 w-12">0:00</span>
+            </div>
+
+            <!-- ระดับเสียงหลัก (Master Volume) -->
+            <div class="hidden md:flex items-center gap-2 w-40">
+                <span class="text-xs text-gray-400">VOL</span>
+                <input type="range" id="master-volume" min="0" max="100" value="85" oninput="setMasterVolume(this.value)" class="xair-slider w-full" style="--thumb-color: #00e676;">
+                <span id="val-master" class="text-xs font-mono text-xair-green w-9 text-right">85%</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- แท็ก Audio หลักสำหรับเล่นไฟล์เพลงจากเครื่อง -->
+    <audio id="audio-element" crossorigin="anonymous"></audio>
+
+    <script>
+        // ==================== ตัวแปรสถานะหลัก (STATE) ====================
+        let audioCtx = null;
+        let mediaSourceNode = null;
+        let hpfFilter = null;
+        let eqFilters = [];
+        let masterGainNode = null;
+        let analyserNode = null;
+
+        let isPlaying = false;
+        let currentTrack = null;
+        let eqEnabled = true;
+        let lowCutEnabled = false;
+
+        // ตัวแปรสำหรับเสียงทดสอบในตัว (Synth Engine)
+        let synthInterval = null;
+        let synthNodes = [];
+        let synthMasterGain = null;
+
+        // ข้อมูลตั้งต้นของ 4-Band Parametric EQ (สามารถลากข้ามย่านได้อิสระ 20Hz - 20kHz)
+        const bandConfigs = [
+            { id: 1, name: 'BAND 1 (LOW)', color: '#ff4d4d', freq: 100, gain: 0, q: 1.0, type: 'lowshelf' },
+            { id: 2, name: 'BAND 2 (LO-MID)', color: '#00e676', freq: 450, gain: 0, q: 1.4, type: 'peaking' },
+            { id: 3, name: 'BAND 3 (HI-MID)', color: '#ffab00', freq: 2500, gain: 0, q: 1.4, type: 'peaking' },
+            { id: 4, name: 'BAND 4 (HIGH)', color: '#d500f9', freq: 8000, gain: 0, q: 1.0, type: 'highshelf' }
+        ];
+
+        // รายการเพลงทดสอบในตัว
+        const builtInTracks = [
+            { id: 't1', title: 'Full-Range Groove Beat', artist: 'X AIR Synth Engine • Kick/Bass/Hat', synthMode: 'groove', type: 'synth', badge: 'FULL SPECTRUM' },
+            { id: 't2', title: 'Deep Sub-Bass Pulse', artist: 'X AIR Low-End Test • 35Hz–80Hz', synthMode: 'subbass', type: 'synth', badge: 'SUB TEST' },
+            { id: 't3', title: 'Warm Harmonic Chords', artist: 'X AIR Mid-Range Test • Cmaj7–Am7', synthMode: 'chords', type: 'synth', badge: 'MID / VOCAL' },
+            { id: 't4', title: 'Pink Noise Calibration', artist: 'X AIR RTA Reference • 20Hz–20kHz', synthMode: 'pink', type: 'synth', badge: 'RTA REF' }
+        ];
+
+        const uploadedTracks = [];
+        const audioEl = document.getElementById('audio-element');
+        const canvas = document.getElementById('eq-canvas');
+        const ctx = canvas.getContext('2d');
+
+        // ตัวแปรสำหรับการลากจุดบนกราฟ
+        let draggingBandIdx = -1;
+        let hoveredBandIdx = -1;
+
+        // ==================== เริ่มต้นการทำงานเมื่อโหลดหน้าเว็บ ====================
+        window.onload = () => {
+            renderBuiltInTracks();
+            renderBandCards();
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            setupCanvasInteractions();
+            requestAnimationFrame(drawEQVisualizer);
+        };
+
+        // แสดงข้อความแจ้งเตือนมุมขวาบน
+        function showToast(msg, type = 'info') {
+            const box = document.getElementById('toast-box');
+            const content = document.getElementById('toast-content');
+            const msgEl = document.getElementById('toast-msg');
+            msgEl.textContent = msg;
+            content.className = type === 'error'
+                ? "bg-red-950/90 border border-red-500 text-red-200 px-4 py-2.5 rounded-xl shadow-xl text-sm font-medium flex items-center gap-2"
+                : "bg-xair-card/95 border border-xair-cyan text-white px-4 py-2.5 rounded-xl shadow-xl text-sm font-medium flex items-center gap-2";
+            box.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+        }
+
+        // สลับหน้า Home <-> EQ Console
+        function switchView(viewName) {
+            const viewHome = document.getElementById('view-home');
+            const viewEq = document.getElementById('view-eq');
+            const btnHome = document.getElementById('nav-home');
+            const btnEq = document.getElementById('nav-eq');
+
+            if (viewName === 'home') {
+                viewHome.classList.remove('hidden');
+                viewEq.classList.add('hidden');
+                btnHome.className = "px-4 py-1.5 rounded-lg text-sm font-semibold bg-xair-cyan text-black transition";
+                btnEq.className = "px-4 py-1.5 rounded-lg text-sm font-medium text-gray-300 hover:text-white transition";
+            } else {
+                viewHome.classList.add('hidden');
+                viewEq.classList.remove('hidden');
+                btnEq.className = "px-4 py-1.5 rounded-lg text-sm font-semibold bg-xair-cyan text-black transition";
+                btnHome.className = "px-4 py-1.5 rounded-lg text-sm font-medium text-gray-300 hover:text-white transition";
+                requestAnimationFrame(() => resizeCanvas());
+            }
+        }
+
+        // สร้างการ์ดเพลงตัวอย่างบนหน้า Home
+        function renderBuiltInTracks() {
+            const grid = document.getElementById('builtin-tracks-grid');
+            grid.innerHTML = builtInTracks.map(track => `
+                <div onclick='playTrack(${JSON.stringify(track)})' class="bg-xair-panel hover:bg-xair-card border border-xair-border hover:border-xair-cyan rounded-2xl p-4 cursor-pointer transition group flex flex-col justify-between gap-4 shadow-md">
+                    <div class="flex items-start justify-between">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-950/70 border border-cyan-500/30 flex items-center justify-center text-xair-cyan group-hover:scale-110 transition">
+                            🎵
+                        </div>
+                        <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700">${track.badge}</span>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-white text-sm group-hover:text-xair-cyan transition">${track.title}</h4>
+                        <p class="text-xs text-gray-400 mt-1">${track.artist}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // จัดการเมื่อผู้ใช้อัปโหลดไฟล์เพลงจากเครื่อง
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const fileUrl = URL.createObjectURL(file);
+            const cleanName = file.name.replace(/\.[^/.]+$/, "");
+            const trackObj = {
+                id: 'file-' + Date.now(),
+                title: cleanName,
+                artist: `Local Audio • ${(file.size / (1024 * 1024)).toFixed(2)} MB`,
+                url: fileUrl,
+                type: 'file'
+            };
+
+            uploadedTracks.unshift(trackObj);
+            renderUploadedTracks();
+            playTrack(trackObj);
+            event.target.value = ''; // รีเซ็ต input เพื่อให้เลือกไฟล์เดิมซ้ำได้
+        }
+
+        function renderUploadedTracks() {
+            const section = document.getElementById('uploaded-section');
+            const list = document.getElementById('uploaded-list');
+            if (uploadedTracks.length === 0) {
+                section.classList.add('hidden');
+                return;
+            }
+            section.classList.remove('hidden');
+            list.innerHTML = uploadedTracks.map((t, idx) => `
+                <div onclick="playUploadedByIndex(${idx})" class="bg-xair-panel hover:bg-xair-card border border-xair-border hover:border-xair-green rounded-xl p-3.5 cursor-pointer transition flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-9 h-9 rounded-lg bg-emerald-950/70 border border-emerald-500/30 flex items-center justify-center text-xair-green flex-shrink-0">▶</div>
+                        <div class="truncate">
+                            <div class="text-sm font-bold text-white truncate">${t.title}</div>
+                            <div class="text-xs text-gray-400 truncate">${t.artist}</div>
+                        </div>
+                    </div>
+                    <span class="text-xs font-mono text-xair-green flex-shrink-0">เปิด EQ →</span>
+                </div>
+            `).join('');
+        }
+
+        function playUploadedByIndex(idx) {
+            if (uploadedTracks[idx]) playTrack(uploadedTracks[idx]);
+        }
+
+        // สร้างการ์ดควบคุมสไลเดอร์ทั้ง 4 ย่านความถี่ (รองรับช่วง 20Hz - 20kHz เต็มย่าน)
+        function renderBandCards() {
+            const container = document.getElementById('bands-container');
+            container.innerHTML = bandConfigs.map((b, idx) => `
+                <div class="bg-xair-panel border border-xair-border rounded-2xl p-3.5 space-y-3 shadow-lg" style="border-top: 3px solid ${b.color}">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-mono font-bold" style="color: ${b.color}">${b.id}. ${b.name}</span>
+                        <select id="type-${idx}" onchange="updateBandType(${idx}, this.value)" class="bg-xair-bg border border-xair-border text-xs text-gray-200 rounded-lg px-2 py-1 outline-none">
+                            <option value="lowshelf" ${b.type === 'lowshelf' ? 'selected' : ''}>Low Shelf</option>
+                            <option value="peaking" ${b.type === 'peaking' ? 'selected' : ''}>Bell (PEQ)</option>
+                            <option value="highshelf" ${b.type === 'highshelf' ? 'selected' : ''}>High Shelf</option>
+                        </select>
+                    </div>
+
+                    <!-- GAIN (-15dB ถึง +15dB) -->
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs">
+                            <span class="text-gray-400">GAIN</span>
+                            <span id="val-gain-${idx}" class="font-mono font-bold text-white">0.0 dB</span>
+                        </div>
+                        <input type="range" id="gain-${idx}" min="-15" max="15" step="0.1" value="${b.gain}"
+                            oninput="updateBandParam(${idx}, 'gain', this.value)"
+                            class="xair-slider w-full" style="--thumb-color: ${b.color}">
+                    </div>
+
+                    <!-- FREQUENCY (20Hz ถึง 20,000Hz อิสระทุก Band) -->
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs">
+                            <span class="text-gray-400">FREQ</span>
+                            <span id="val-freq-${idx}" class="font-mono font-bold text-cyan-300">${b.freq >= 1000 ? (b.freq/1000).toFixed(2)+' kHz' : b.freq+' Hz'}</span>
+                        </div>
+                        <input type="range" id="freq-${idx}" min="20" max="20000" step="1" value="${b.freq}"
+                            oninput="updateBandParam(${idx}, 'freq', this.value)"
+                            class="xair-slider w-full" style="--thumb-color: ${b.color}">
+                    </div>
+
+                    <!-- Q FACTOR (0.3 ถึง 12.0) -->
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-xs">
+                            <span class="text-gray-400">Q (WIDTH)</span>
+                            <span id="val-q-${idx}" class="font-mono font-bold text-gray-200">${b.q.toFixed(1)}</span>
+                        </div>
+                        <input type="range" id="q-${idx}" min="0.3" max="12" step="0.1" value="${b.q}"
+                            oninput="updateBandParam(${idx}, 'q', this.value)"
+                            class="xair-slider w-full" style="--thumb-color: ${b.color}">
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ==================== ระบบเล่นเพลง & WEB AUDIO API ====================
+
+        async function playTrack(track) {
+            try {
+                initAudioEngine();
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    await audioCtx.resume();
+                }
+
+                stopSynth();
+                currentTrack = track;
+
+                document.getElementById('player-title').textContent = track.title;
+                document.getElementById('player-artist').textContent = track.artist;
+
+                if (track.type === 'file') {
+                    audioEl.src = track.url;
+                    audioEl.load();
+                    await audioEl.play();
+                    isPlaying = true;
+                    updatePlayButtonUI();
+                } else {
+                    audioEl.pause();
+                    audioEl.removeAttribute('src');
+                    startSynthTrack(track.synthMode);
+                    isPlaying = true;
+                    updatePlayButtonUI();
+                    document.getElementById('seek-bar').value = 0;
+                    document.getElementById('time-current').textContent = "LIVE";
+                    document.getElementById('time-duration').textContent = "∞";
+                }
+
+                switchView('eq');
+            } catch (err) {
+                console.error("Playback Error:", err);
+                showToast("ไม่สามารถเล่นเสียงได้ กรุณากดปุ่ม Play อีกครั้ง", "error");
+            }
+        }
+
+        async function togglePlay() {
+            if (!currentTrack) {
+                showToast("กรุณาเลือกเพลงจากหน้า Home ก่อนครับ", "error");
+                switchView('home');
+                return;
+            }
+
+            try {
+                initAudioEngine();
+                if (audioCtx && audioCtx.state === 'suspended') {
+                    await audioCtx.resume();
+                }
+
+                if (isPlaying) {
+                    if (currentTrack.type === 'file') audioEl.pause();
+                    else stopSynth();
+                    isPlaying = false;
+                } else {
+                    if (currentTrack.type === 'file') await audioEl.play();
+                    else startSynthTrack(currentTrack.synthMode);
+                    isPlaying = true;
+                }
+                updatePlayButtonUI();
+            } catch (err) {
+                console.error("Toggle Play Error:", err);
+            }
+        }
+
+        function updatePlayButtonUI() {
+            document.getElementById('icon-play').classList.toggle('hidden', isPlaying);
+            document.getElementById('icon-pause').classList.toggle('hidden', !isPlaying);
+        }
+
+        audioEl.addEventListener('timeupdate', () => {
+            if (currentTrack && currentTrack.type === 'file' && audioEl.duration) {
+                const pct = (audioEl.currentTime / audioEl.duration) * 100;
+                document.getElementById('seek-bar').value = pct || 0;
+                document.getElementById('time-current').textContent = formatTime(audioEl.currentTime);
+                document.getElementById('time-duration').textContent = formatTime(audioEl.duration);
+            }
+        });
+
+        audioEl.addEventListener('ended', () => {
+            isPlaying = false;
+            updatePlayButtonUI();
+        });
+
+        function seekAudio(val) {
+            if (currentTrack && currentTrack.type === 'file' && audioEl.duration) {
+                audioEl.currentTime = (val / 100) * audioEl.duration;
+            }
+        }
+
+        function formatTime(sec) {
+            if (isNaN(sec)) return "0:00";
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${m}:${s < 10 ? '0' : ''}${s}`;
+        }
+
+        function initAudioEngine() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+
+                if (!mediaSourceNode) {
+                    mediaSourceNode = audioCtx.createMediaElementSource(audioEl);
+                }
+
+                hpfFilter = audioCtx.createBiquadFilter();
+                hpfFilter.type = 'highpass';
+                hpfFilter.frequency.value = lowCutEnabled ? 80 : 10;
+                hpfFilter.Q.value = 0.707;
+
+                eqFilters = bandConfigs.map(cfg => {
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = cfg.type;
+                    filter.frequency.value = cfg.freq;
+                    filter.gain.value = eqEnabled ? cfg.gain : 0;
+                    filter.Q.value = cfg.q;
+                    return filter;
+                });
+
+                masterGainNode = audioCtx.createGain();
+                masterGainNode.gain.value = document.getElementById('master-volume').value / 100;
+
+                analyserNode = audioCtx.createAnalyser();
+                analyserNode.fftSize = 2048;
+                analyserNode.smoothingTimeConstant = 0.82;
+
+                mediaSourceNode.connect(hpfFilter);
+                hpfFilter.connect(eqFilters[0]);
+                eqFilters[0].connect(eqFilters[1]);
+                eqFilters[1].connect(eqFilters[2]);
+                eqFilters[2].connect(eqFilters[3]);
+                eqFilters[3].connect(masterGainNode);
+                masterGainNode.connect(analyserNode);
+                analyserNode.connect(audioCtx.destination);
+            }
+        }
+
+        // สร้างเสียงทดสอบในตัว
+        function startSynthTrack(mode) {
+            stopSynth();
+            initAudioEngine();
+
+            synthMasterGain = audioCtx.createGain();
+            synthMasterGain.gain.value = 0.35;
+            synthMasterGain.connect(hpfFilter);
+
+            if (mode === 'pink') {
+                const bufferSize = audioCtx.sampleRate * 2;
+                const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+                const output = noiseBuffer.getChannelData(0);
+                let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+                for (let i = 0; i < bufferSize; i++) {
+                    const white = Math.random() * 2 - 1;
+                    b0 = 0.99886 * b0 + white * 0.0555179;
+                    b1 = 0.99332 * b1 + white * 0.0750759;
+                    b2 = 0.96900 * b2 + white * 0.1538520;
+                    b3 = 0.86650 * b3 + white * 0.3104856;
+                    b4 = 0.55000 * b4 + white * 0.5329522;
+                    b5 = -0.7616 * b5 - white * 0.0168980;
+                    output[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.05;
+                    b6 = white * 0.115926;
+                }
+                const whiteNoise = audioCtx.createBufferSource();
+                whiteNoise.buffer = noiseBuffer;
+                whiteNoise.loop = true;
+                whiteNoise.connect(synthMasterGain);
+                whiteNoise.start();
+                synthNodes.push(whiteNoise);
+            } else {
+                let step = 0;
+                const triggerNote = () => {
+                    if (!audioCtx || !synthMasterGain) return;
+                    const now = audioCtx.currentTime;
+
+                    if (mode === 'groove') {
+                        if (step % 4 === 0) {
+                            const osc = audioCtx.createOscillator();
+                            const gain = audioCtx.createGain();
+                            osc.frequency.setValueAtTime(140, now);
+                            osc.frequency.exponentialRampToValueAtTime(42, now + 0.15);
+                            gain.gain.setValueAtTime(0.9, now);
+                            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                            osc.connect(gain);
+                            gain.connect(synthMasterGain);
+                            osc.start(now);
+                            osc.stop(now + 0.31);
+                        }
+                        if (step % 2 === 1) {
+                            const osc = audioCtx.createOscillator();
+                            const gain = audioCtx.createGain();
+                            osc.type = 'square';
+                            osc.frequency.setValueAtTime(6500, now);
+                            gain.gain.setValueAtTime(0.12, now);
+                            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                            osc.connect(gain);
+                            gain.connect(synthMasterGain);
+                            osc.start(now);
+                            osc.stop(now + 0.07);
+                        }
+                        const bassNotes = [55, 55, 65.41, 73.42, 55, 55, 82.41, 65.41];
+                        const bOsc = audioCtx.createOscillator();
+                        const bGain = audioCtx.createGain();
+                        bOsc.type = 'sawtooth';
+                        bOsc.frequency.setValueAtTime(bassNotes[step % bassNotes.length], now);
+                        bGain.gain.setValueAtTime(0.25, now);
+                        bGain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+                        bOsc.connect(bGain);
+                        bGain.connect(synthMasterGain);
+                        bOsc.start(now);
+                        bOsc.stop(now + 0.23);
+                    } else if (mode === 'subbass') {
+                        const notes = [41.2, 41.2, 49.0, 36.71];
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(notes[Math.floor(step / 2) % notes.length], now);
+                        gain.gain.setValueAtTime(0.85, now);
+                        gain.gain.exponentialRampToValueAtTime(0.05, now + 0.45);
+                        osc.connect(gain);
+                        gain.connect(synthMasterGain);
+                        osc.start(now);
+                        osc.stop(now + 0.46);
+                    } else if (mode === 'chords') {
+                        const chords = [
+                            [261.63, 329.63, 392.00, 493.88],
+                            [220.00, 261.63, 329.63, 392.00],
+                            [174.61, 220.00, 261.63, 349.23],
+                            [196.00, 246.94, 293.66, 392.00]
+                        ];
+                        if (step % 4 === 0) {
+                            const chord = chords[Math.floor(step / 4) % chords.length];
+                            chord.forEach(freq => {
+                                const osc = audioCtx.createOscillator();
+                                const gain = audioCtx.createGain();
+                                osc.type = 'triangle';
+                                osc.frequency.setValueAtTime(freq, now);
+                                gain.gain.setValueAtTime(0.18, now);
+                                gain.gain.exponentialRampToValueAtTime(0.005, now + 0.95);
+                                osc.connect(gain);
+                                gain.connect(synthMasterGain);
+                                osc.start(now);
+                                osc.stop(now + 0.96);
+                            });
+                        }
+                    }
+                    step++;
+                };
+                triggerNote();
+                synthInterval = setInterval(triggerNote, 250);
+            }
+        }
+
+        function stopSynth() {
+            if (synthInterval) {
+                clearInterval(synthInterval);
+                synthInterval = null;
+            }
+            synthNodes.forEach(node => {
+                try { node.stop(); node.disconnect(); } catch (e) {}
+            });
+            synthNodes = [];
+            if (synthMasterGain) {
+                try { synthMasterGain.disconnect(); } catch (e) {}
+                synthMasterGain = null;
+            }
+        }
+
+        // ==================== อัปเดตค่าพารามิเตอร์ EQ ====================
+
+        function updateBandParam(bandIdx, param, value) {
+            const numVal = parseFloat(value);
+            bandConfigs[bandIdx][param] = numVal;
+
+            if (param === 'gain') {
+                const el = document.getElementById(`val-gain-${bandIdx}`);
+                if (el) el.textContent = `${numVal > 0 ? '+' : ''}${numVal.toFixed(1)} dB`;
+                const slider = document.getElementById(`gain-${bandIdx}`);
+                if (slider) slider.value = numVal;
+                if (eqFilters[bandIdx] && audioCtx) {
+                    eqFilters[bandIdx].gain.setTargetAtTime(eqEnabled ? numVal : 0, audioCtx.currentTime, 0.015);
+                }
+            } else if (param === 'freq') {
+                const el = document.getElementById(`val-freq-${bandIdx}`);
+                if (el) el.textContent = numVal >= 1000 ? `${(numVal / 1000).toFixed(2)} kHz` : `${Math.round(numVal)} Hz`;
+                const slider = document.getElementById(`freq-${bandIdx}`);
+                if (slider) slider.value = numVal;
+                if (eqFilters[bandIdx] && audioCtx) {
+                    eqFilters[bandIdx].frequency.setTargetAtTime(numVal, audioCtx.currentTime, 0.015);
+                }
+            } else if (param === 'q') {
+                const el = document.getElementById(`val-q-${bandIdx}`);
+                if (el) el.textContent = numVal.toFixed(1);
+                const slider = document.getElementById(`q-${bandIdx}`);
+                if (slider) slider.value = numVal;
+                if (eqFilters[bandIdx] && audioCtx) {
+                    eqFilters[bandIdx].Q.setTargetAtTime(numVal, audioCtx.currentTime, 0.015);
+                }
+            }
+        }
+
+        function updateBandType(bandIdx, newType) {
+            bandConfigs[bandIdx].type = newType;
+            if (eqFilters[bandIdx]) {
+                eqFilters[bandIdx].type = newType;
+            }
+        }
+
+        function toggleEQPower() {
+            eqEnabled = !eqEnabled;
+            const btn = document.getElementById('btn-eq-power');
+            if (eqEnabled) {
+                btn.textContent = "EQ: ON";
+                btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold bg-xair-cyan text-black shadow-md shadow-cyan-500/20 transition";
+            } else {
+                btn.textContent = "EQ: BYPASS";
+                btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-gray-400 border border-slate-700 transition";
+            }
+            if (audioCtx) {
+                eqFilters.forEach((filter, idx) => {
+                    filter.gain.setTargetAtTime(eqEnabled ? bandConfigs[idx].gain : 0, audioCtx.currentTime, 0.02);
+                });
+            }
+        }
+
+        function toggleLowCut() {
+            lowCutEnabled = !lowCutEnabled;
+            const btn = document.getElementById('btn-low-cut');
+            if (lowCutEnabled) {
+                btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-black font-bold transition";
+            } else {
+                btn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-gray-300 border border-slate-700 hover:border-amber-500 transition";
+            }
+            if (hpfFilter && audioCtx) {
+                hpfFilter.frequency.setTargetAtTime(lowCutEnabled ? 80 : 10, audioCtx.currentTime, 0.02);
+            }
+        }
+
+        function resetEQ() {
+            const defaults = [
+                { freq: 100, gain: 0, q: 1.0, type: 'lowshelf' },
+                { freq: 450, gain: 0, q: 1.4, type: 'peaking' },
+                { freq: 2500, gain: 0, q: 1.4, type: 'peaking' },
+                { freq: 8000, gain: 0, q: 1.0, type: 'highshelf' }
+            ];
+            defaults.forEach((d, idx) => {
+                const typeEl = document.getElementById(`type-${idx}`);
+                if (typeEl) typeEl.value = d.type;
+                updateBandParam(idx, 'freq', d.freq);
+                updateBandParam(idx, 'gain', d.gain);
+                updateBandParam(idx, 'q', d.q);
+                updateBandType(idx, d.type);
+            });
+            showToast("รีเซ็ตค่า EQ เป็น Flat (0 dB) เรียบร้อย");
+        }
+
+        function applyPreset(presetName) {
+            const presets = {
+                'bass': [
+                    { freq: 85, gain: 7.5, q: 0.9 },
+                    { freq: 260, gain: -2.5, q: 1.6 },
+                    { freq: 2800, gain: 2.0, q: 1.2 },
+                    { freq: 9500, gain: 3.5, q: 1.0 }
+                ],
+                'vocal': [
+                    { freq: 110, gain: -4.0, q: 1.0 },
+                    { freq: 380, gain: -2.0, q: 1.8 },
+                    { freq: 3200, gain: 5.5, q: 1.5 },
+                    { freq: 10000, gain: 3.0, q: 1.1 }
+                ],
+                'live': [
+                    { freq: 75, gain: 5.5, q: 1.1 },
+                    { freq: 500, gain: -3.5, q: 1.5 },
+                    { freq: 3500, gain: 4.5, q: 1.3 },
+                    { freq: 11000, gain: 6.0, q: 0.9 }
+                ],
+                'warm': [
+                    { freq: 130, gain: 4.5, q: 0.8 },
+                    { freq: 650, gain: 1.5, q: 1.2 },
+                    { freq: 3000, gain: -2.5, q: 1.4 },
+                    { freq: 8500, gain: -4.0, q: 0.9 }
+                ]
+            };
+
+            const selected = presets[presetName];
+            if (!selected) return;
+
+            selected.forEach((p, idx) => {
+                updateBandParam(idx, 'freq', p.freq);
+                updateBandParam(idx, 'gain', p.gain);
+                updateBandParam(idx, 'q', p.q);
+            });
+            showToast(`โหลดพรีเซ็ต "${presetName.toUpperCase()}" แล้ว`);
+        }
+
+        function setMasterVolume(val) {
+            document.getElementById('val-master').textContent = `${val}%`;
+            if (masterGainNode && audioCtx) {
+                masterGainNode.gain.setTargetAtTime(val / 100, audioCtx.currentTime, 0.02);
+            }
+        }
+
+        // ==================== กราฟ X AIR EQ & ระบบลากจุดอิสระ ====================
+
+        function resizeCanvas() {
+            if (!canvas) return;
+            const rect = canvas.parentElement.getBoundingClientRect();
+            if (rect.width > 0 && rect.height > 0) {
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+            }
+        }
+
+        // แปลงความถี่ (20Hz - 20kHz) <-> แกน X (Logarithmic)
+        function freqToX(freq, w) {
+            const minLog = Math.log10(20);
+            const maxLog = Math.log10(20000);
+            const valLog = Math.log10(Math.max(20, Math.min(20000, freq)));
+            return ((valLog - minLog) / (maxLog - minLog)) * w;
+        }
+
+        function xToFreq(x, w) {
+            const minLog = Math.log10(20);
+            const maxLog = Math.log10(20000);
+            const ratio = Math.max(0, Math.min(1, x / w));
+            return Math.pow(10, minLog + ratio * (maxLog - minLog));
+        }
+
+        // แปลง Gain (-18dB ถึง +18dB) <-> แกน Y
+        function dbToY(db, h) {
+            const maxDb = 18;
+            return (h / 2) - (db / maxDb) * (h / 2);
+        }
+
+        function yToDb(y, h) {
+            const maxDb = 18;
+            const db = ((h / 2) - y) / (h / 2) * maxDb;
+            return Math.max(-15, Math.min(15, db));
+        }
+
+        // ตั้งค่าการลากเมาส์, ทัชสกรีน, ลูกกลิ้งเมาส์ปรับ Q และดับเบิลคลิกรีเซ็ต
+        function setupCanvasInteractions() {
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: clientX - rect.left, y: clientY - rect.top };
+            };
+
+            const findNearestNode = (x, y) => {
+                let nearest = -1;
+                let minDist = 28; // รัศมีจับจุด 28px
+                bandConfigs.forEach((b, idx) => {
+                    const nx = freqToX(b.freq, canvas.width);
+                    const ny = dbToY(b.gain, canvas.height);
+                    const dist = Math.hypot(x - nx, y - ny);
+                    if (dist < minDist) {
+                        minDist = dist;
+                        nearest = idx;
+                    }
+                });
+                return nearest;
+            };
+
+            const onDown = (e) => {
+                const pos = getPos(e);
+                const idx = findNearestNode(pos.x, pos.y);
+                if (idx !== -1) {
+                    draggingBandIdx = idx;
+                    if (e.cancelable) e.preventDefault();
+                }
+            };
+
+            const onMove = (e) => {
+                const pos = getPos(e);
+                if (draggingBandIdx !== -1) {
+                    if (e.cancelable) e.preventDefault();
+                    const newFreq = Math.round(xToFreq(pos.x, canvas.width));
+                    const newGain = Math.round(yToDb(pos.y, canvas.height) * 10) / 10;
+                    updateBandParam(draggingBandIdx, 'freq', newFreq);
+                    updateBandParam(draggingBandIdx, 'gain', newGain);
+                } else {
+                    hoveredBandIdx = findNearestNode(pos.x, pos.y);
+                    canvas.style.cursor = hoveredBandIdx !== -1 ? 'grab' : 'crosshair';
+                }
+            };
+
+            const onUp = () => {
+                draggingBandIdx = -1;
+            };
+
+            canvas.addEventListener('mousedown', onDown);
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onUp);
+
+            canvas.addEventListener('touchstart', onDown, { passive: false });
+            window.addEventListener('touchmove', onMove, { passive: false });
+            window.addEventListener('touchend', onUp);
+
+            // หมุนลูกกลิ้งเมาส์บนจุดเพื่อปรับค่า Q
+            canvas.addEventListener('wheel', (e) => {
+                const pos = getPos(e);
+                const targetIdx = draggingBandIdx !== -1 ? draggingBandIdx : findNearestNode(pos.x, pos.y);
+                if (targetIdx !== -1) {
+                    e.preventDefault();
+                    const delta = e.deltaY < 0 ? 0.3 : -0.3;
+                    const newQ = Math.max(0.3, Math.min(12.0, Math.round((bandConfigs[targetIdx].q + delta) * 10) / 10));
+                    updateBandParam(targetIdx, 'q', newQ);
+                }
+            }, { passive: false });
+
+            // ดับเบิลคลิกที่จุดเพื่อรีเซ็ต Gain เป็น 0dB
+            canvas.addEventListener('dblclick', (e) => {
+                const pos = getPos(e);
+                const targetIdx = findNearestNode(pos.x, pos.y);
+                if (targetIdx !== -1) {
+                    updateBandParam(targetIdx, 'gain', 0);
+                }
+            });
+        }
+
+        // วาดกราฟ RTA, เส้นโค้ง EQ และจุดควบคุม 1-4
+        function drawEQVisualizer() {
+            requestAnimationFrame(drawEQVisualizer);
+            if (document.getElementById('view-eq').classList.contains('hidden')) return;
+
+            if (canvas.width === 0 || canvas.height === 0) {
+                resizeCanvas();
+                if (canvas.width === 0) return;
+            }
+
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            // 1. วาดเส้น Grid ความถี่และ dB
+            const freqMarkers = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+            ctx.lineWidth = 1;
+            ctx.font = '10px JetBrains Mono, monospace';
+            ctx.fillStyle = '#64748b';
+
+            freqMarkers.forEach(f => {
+                const x = freqToX(f, w);
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, h);
+                ctx.stroke();
+
+                const label = f >= 1000 ? `${f / 1000}k` : `${f}`;
+                ctx.fillText(label, x + 3, h - 6);
+            });
+
+            [-12, -6, 0, 6, 12].forEach(db => {
+                const y = dbToY(db, h);
+                ctx.strokeStyle = db === 0 ? 'rgba(0, 210, 255, 0.25)' : 'rgba(255, 255, 255, 0.06)';
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(w, y);
+                ctx.stroke();
+
+                if (db !== 0) {
+                    ctx.fillText(`${db > 0 ? '+' : ''}${db}`, 4, y - 3);
+                }
+            });
+
+            // 2. วาดสเปกตรัมเสียง RTA แบบเรียลไทม์
+            if (analyserNode && isPlaying) {
+                const bufferLength = analyserNode.frequencyBinCount;
+                const dataArray = new Uint8Array(bufferLength);
+                analyserNode.getByteFrequencyData(dataArray);
+
+                const sampleRate = audioCtx ? audioCtx.sampleRate : 44100;
+                const nyquist = sampleRate / 2;
+
+                ctx.fillStyle = 'rgba(0, 210, 255, 0.15)';
+                ctx.beginPath();
+                ctx.moveTo(0, h);
+
+                for (let x = 0; x < w; x += 3) {
+                    const freq = xToFreq(x, w);
+                    const binIndex = Math.min(bufferLength - 1, Math.floor((freq / nyquist) * bufferLength));
+                    const val = dataArray[binIndex] || 0;
+                    const barHeight = (val / 255) * (h * 0.85);
+                    ctx.lineTo(x, h - barHeight);
+                }
+
+                ctx.lineTo(w, h);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 3. วาดเส้นโค้ง EQ Response Curve รวมทุก Band
+            ctx.save();
+            ctx.beginPath();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = eqEnabled ? '#00d2ff' : '#64748b';
+            ctx.shadowColor = eqEnabled ? 'rgba(0, 210, 255, 0.6)' : 'transparent';
+            ctx.shadowBlur = 10;
+
+            for (let x = 0; x <= w; x += 2) {
+                const freq = xToFreq(x, w);
+                let totalDb = 0;
+
+                if (lowCutEnabled && freq < 80) {
+                    const octavesBelow = Math.log2(80 / Math.max(10, freq));
+                    totalDb -= octavesBelow * 12;
+                }
+
+                if (eqEnabled) {
+                    bandConfigs.forEach(b => {
+                        const ratio = freq / b.freq;
+                        const logDist = Math.log2(ratio);
+                        if (b.type === 'lowshelf') {
+                            totalDb += b.gain / (1 + Math.pow(ratio, 2 * b.q));
+                        } else if (b.type === 'highshelf') {
+                            totalDb += b.gain / (1 + Math.pow(1 / ratio, 2 * b.q));
+                        } else {
+                            const bw = 1 / Math.max(0.2, b.q);
+                            totalDb += b.gain * Math.exp(-(logDist * logDist) / (2 * bw * bw * 0.35));
+                        }
+                    });
+                }
+
+                const clampedDb = Math.max(-18, Math.min(18, totalDb));
+                const y = dbToY(clampedDb, h);
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            // 4. วาดจุดควบคุม Node 1-4 พร้อมเส้น Crosshair และกล่องแสดงค่า HUD
+            bandConfigs.forEach((b, idx) => {
+                const nx = freqToX(b.freq, w);
+                const ny = dbToY(b.gain, h);
+                const isActive = draggingBandIdx === idx || hoveredBandIdx === idx;
+
+                // เส้นเล็ง Crosshair ขณะลากหรือชี้จุด
+                if (isActive) {
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.moveTo(nx, 0); ctx.lineTo(nx, h);
+                    ctx.moveTo(0, ny); ctx.lineTo(w, ny);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // วงกลมจุดควบคุม
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(nx, ny, isActive ? 12 : 9, 0, Math.PI * 2);
+                ctx.fillStyle = eqEnabled ? b.color : '#475569';
+                ctx.fill();
+                ctx.lineWidth = 2.5;
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                // ตัวเลข 1-4 ตรงกลางจุด
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 10px JetBrains Mono, monospace';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(b.id, nx, ny);
+                ctx.restore();
+
+                // กล่อง HUD แสดงค่าเรียลไทม์ขณะลากจุด
+                if (draggingBandIdx === idx) {
+                    const freqText = b.freq >= 1000 ? `${(b.freq / 1000).toFixed(2)}kHz` : `${Math.round(b.freq)}Hz`;
+                    const gainText = `${b.gain > 0 ? '+' : ''}${b.gain.toFixed(1)}dB`;
+                    const hudText = `B${b.id}: ${freqText} | ${gainText} | Q:${b.q.toFixed(1)}`;
+
+                    ctx.save();
+                    ctx.font = 'bold 11px JetBrains Mono, monospace';
+                    const textW = ctx.measureText(hudText).width + 16;
+                    const boxX = Math.min(w - textW - 8, Math.max(8, nx - textW / 2));
+                    const boxY = ny < 45 ? ny + 20 : ny - 34;
+
+                    ctx.fillStyle = 'rgba(11, 14, 20, 0.92)';
+                    ctx.strokeStyle = b.color;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.roundRect(boxX, boxY, textW, 24, 6);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(hudText, boxX + textW / 2, boxY + 12);
+                    ctx.restore();
+                }
+            });
+        }
+    </script>
+</body>
+</html>
